@@ -30,3 +30,5 @@ Thumbs.db
 packages/database/prisma/migrations/*/migration_lock.toml
 
 apps/web/.ignored_node_modules
+
+packages/database/prisma/migrations/migration_lock.toml
