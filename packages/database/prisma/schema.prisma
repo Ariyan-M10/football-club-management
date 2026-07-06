@@ -1,0 +1,402 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  CLUB_ADMIN
+  COACH
+  STAFF
+  PLAYER
+}
+
+model User {
+  id       String   @id @default(uuid())
+  name     String
+  email    String   @unique
+  password String
+  role     UserRole
+
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  memberships ClubMembership[]
+}
+
+model Club {
+  id      String  @id @default(uuid())
+  name    String
+  city    String?
+  logoUrl String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships ClubMembership[]
+  seasons     Season[]
+  teams       Team[]
+  trainings   Training[]
+
+  expenses Expense[]
+  income   Income[]
+
+  injuries Injury[]
+}
+
+model ClubMembership {
+  id String @id @default(uuid())
+
+  userId String
+  clubId String
+
+  role UserRole
+
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+  club Club @relation(fields: [clubId], references: [id])
+
+  @@unique([userId, clubId])
+}
+
+model Season {
+  id String @id @default(uuid())
+
+  clubId String
+
+  name String
+
+  startDate DateTime
+  endDate   DateTime
+
+  matches Match[]
+
+  isActive Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  club  Club   @relation(fields: [clubId], references: [id])
+  teams Team[]
+}
+
+model Team {
+  id String @id @default(uuid())
+
+  clubId   String
+  seasonId String
+
+  name        String
+  ageCategory String
+
+  players Player[]
+  staff   Staff[]
+
+  homeMatches Match[]      @relation("HomeTeam")
+  awayMatches Match[]      @relation("AwayTeam")
+  matchEvents MatchEvent[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  club   Club   @relation(fields: [clubId], references: [id])
+  season Season @relation(fields: [seasonId], references: [id])
+}
+
+enum PlayerPosition {
+  GK
+  CB
+  LB
+  RB
+  CDM
+  CM
+  CAM
+  LW
+  RW
+  ST
+}
+
+enum StaffRole {
+  HEAD_COACH
+  ASSISTANT_COACH
+  GOALKEEPER_COACH
+  FITNESS_COACH
+  DOCTOR
+  PHYSIO
+  ANALYST
+  MANAGER
+}
+
+model Player {
+  id           String         @id @default(uuid())
+  teamId       String
+  firstName    String
+  lastName     String
+  birthDate    DateTime
+  nationality  String
+  position     PlayerPosition
+  jerseyNumber Int
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  matchEvents         MatchEvent[]
+  matchStats          PlayerMatchStats[]
+  trainingAttendances TrainingAttendance[]
+  injuries            Injury[]
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, jerseyNumber])
+  @@index([teamId])
+  @@map("players")
+}
+
+model Staff {
+  id        String    @id @default(uuid())
+  teamId    String
+  firstName String
+  lastName  String
+  role      StaffRole
+  phone     String?
+  email     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([teamId])
+  @@map("staff")
+}
+
+enum MatchStatus {
+  SCHEDULED
+  LIVE
+  FINISHED
+}
+
+enum MatchEventType {
+  GOAL
+  ASSIST
+  YELLOW_CARD
+  RED_CARD
+  SUBSTITUTION_IN
+  SUBSTITUTION_OUT
+}
+
+enum TrainingAttendanceStatus {
+  PRESENT
+  ABSENT
+  INJURED
+  EXCUSED
+}
+
+enum ExpenseCategory {
+  SALARY
+  EQUIPMENT
+  TRANSPORTATION
+  MEDICAL
+  FOOD
+  ACCOMMODATION
+  OTHER
+}
+
+enum IncomeCategory {
+  SPONSORSHIP
+  TICKET_SALES
+  MERCHANDISE
+  MEMBERSHIP_FEES
+  DONATIONS
+  OTHER
+}
+
+enum InjuryStatus {
+  ACTIVE
+  RECOVERED
+}
+
+model Match {
+  id         String      @id @default(uuid())
+  homeTeamId String
+  awayTeamId String
+  seasonId   String
+  dateTime   DateTime
+  status     MatchStatus @default(SCHEDULED)
+  scoreHome  Int         @default(0)
+  scoreAway  Int         @default(0)
+  venue      String?
+  createdBy  String
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  homeTeam Team   @relation("HomeTeam", fields: [homeTeamId], references: [id])
+  awayTeam Team   @relation("AwayTeam", fields: [awayTeamId], references: [id])
+  season   Season @relation(fields: [seasonId], references: [id])
+
+  events MatchEvent[]
+  stats  PlayerMatchStats[]
+
+  @@index([homeTeamId])
+  @@index([awayTeamId])
+  @@index([seasonId])
+  @@map("matches")
+}
+
+model MatchEvent {
+  id          String         @id @default(uuid())
+  matchId     String
+  playerId    String
+  teamId      String
+  type        MatchEventType
+  minute      Int
+  description String?
+  createdAt   DateTime       @default(now())
+
+  match  Match  @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  player Player @relation(fields: [playerId], references: [id])
+  team   Team   @relation(fields: [teamId], references: [id])
+
+  @@index([matchId])
+  @@index([playerId])
+  @@map("match_events")
+}
+
+model PlayerMatchStats {
+  id            String   @id @default(uuid())
+  matchId       String
+  playerId      String
+  minutesPlayed Int      @default(0)
+  goals         Int      @default(0)
+  assists       Int      @default(0)
+  rating        Float?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  match  Match  @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  player Player @relation(fields: [playerId], references: [id])
+
+  @@unique([matchId, playerId])
+  @@map("player_match_stats")
+}
+
+model Training {
+  id          String   @id @default(uuid())
+  clubId      String
+  title       String
+  description String?
+  date        DateTime
+  startTime   DateTime
+  endTime     DateTime
+  location    String?
+  notes       String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  club        Club                 @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  attendances TrainingAttendance[]
+
+  @@index([clubId])
+  @@index([clubId, date])
+  @@map("trainings")
+}
+
+model TrainingAttendance {
+  id         String                   @id @default(uuid())
+  trainingId String
+  playerId   String
+  status     TrainingAttendanceStatus
+  notes      String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  training Training @relation(fields: [trainingId], references: [id], onDelete: Cascade)
+  player   Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([trainingId, playerId])
+  @@index([trainingId])
+  @@index([playerId])
+  @@map("training_attendances")
+}
+
+model Expense {
+  id     String @id @default(uuid())
+  clubId String
+
+  title       String
+  description String?
+
+  amount Decimal @db.Decimal(14, 2)
+
+  category    ExpenseCategory
+  expenseDate DateTime
+
+  createdBy String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  club Club @relation(fields: [clubId], references: [id])
+
+  @@index([clubId])
+  @@index([clubId, expenseDate])
+}
+
+model Income {
+  id     String @id @default(uuid())
+  clubId String
+
+  title       String
+  description String?
+
+  amount Decimal @db.Decimal(14, 2)
+
+  category   IncomeCategory
+  incomeDate DateTime
+
+  createdBy String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  club Club @relation(fields: [clubId], references: [id])
+
+  @@index([clubId])
+  @@index([clubId, incomeDate])
+}
+
+model Injury {
+  id String @id @default(uuid())
+
+  playerId String
+  clubId   String
+
+  injuryType  String
+  description String?
+
+  injuryDate         DateTime
+  expectedReturnDate DateTime?
+  actualReturnDate   DateTime?
+
+  status InjuryStatus @default(ACTIVE)
+
+  medicalNotes String?
+
+  createdById String
+  updatedById String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  club   Club   @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  @@index([playerId])
+  @@index([clubId])
+  @@index([status])
+  @@map("injuries")
+}
